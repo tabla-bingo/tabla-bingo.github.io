@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Descargar imagen</title>
+<style>
+  :root { --bg:#f5f5f7; --card:#fff; --text:#1d1d1f; --muted:#6e6e73; --accent:#2563eb; --border:#e5e5ea; color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111113; --card:#1c1c1e; --text:#f5f5f7; --muted:#98989d; --accent:#3b82f6; --border:#2c2c2e; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px;
+         background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:24px; max-width:520px; width:100%; text-align:center; }
+  h1 { font-size:1.2rem; margin:0 0 16px; }
+  label { display:block; text-align:left; font-size:.9rem; margin-bottom:6px; }
+  input { width:100%; padding:12px; font-size:1rem; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); }
+  img { max-width:100%; max-height:55vh; margin-top:16px; border-radius:10px; border:1px solid var(--border); }
+  [hidden] { display:none; }
+  .name { color:var(--muted); font-size:.9rem; margin:12px 0 0; word-break:break-all; }
+  button { margin-top:16px; width:100%; background:var(--accent); color:#fff; border:0; border-radius:10px; padding:12px 24px; font-size:1rem; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .msg { margin:12px 0 0; font-size:.85rem; color:var(--muted); min-height:1.2em; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+  <main class="card">
+    <h1>Descargar imagen</h1>
+    <label for="url">URL de la imagen</label>
+    <input id="url" type="url" placeholder="https://ejemplo.com/foto.jpg" autocomplete="off">
+    <img id="preview" alt="Vista previa" hidden>
+    <p class="name" id="name"></p>
+    <button id="btn" disabled>Descargar</button>
+    <p class="msg" id="msg" aria-live="polite"></p>
+  </main>
+
+<script>
+  const input = document.getElementById("url");
+  const preview = document.getElementById("preview");
+  const nameEl = document.getElementById("name");
+  const btn = document.getElementById("btn");
+  const msg = document.getElementById("msg");
+
+  function leerUrl() {
+    try {
+      const u = new URL(input.value.trim());
+      return /^https?:$/.test(u.protocol) ? u : null;
+    } catch { return null; }
+  }
+
+  function nombreDe(u) {
+    const ultimo = u.pathname.split("/").pop();
+    try { return decodeURIComponent(ultimo) || "imagen"; }
+    catch { return ultimo || "imagen"; }
+  }
+
+  input.addEventListener("input", () => {
+    const u = leerUrl();
+    preview.hidden = true;
+    btn.disabled = true;
+    nameEl.textContent = "";
+    msg.textContent = "";
+    if (!u) {
+      preview.removeAttribute("src");
+      if (input.value.trim()) msg.textContent = "Escribe una URL completa, que empiece con http:// o https://";
+      return;
+    }
+    msg.textContent = "Cargando vista previa…";
+    preview.src = u.href;
+  });
+
+  preview.addEventListener("load", () => {
+    preview.hidden = false;
+    btn.disabled = false;
+    nameEl.textContent = nombreDe(leerUrl());
+    msg.textContent = "";
+  });
+
+  preview.addEventListener("error", () => {
+    if (leerUrl()) msg.textContent = "No se pudo cargar una imagen desde esa URL.";
+  });
+
+  input.addEventListener("keydown", e => { if (e.key === "Enter" && !btn.disabled) btn.click(); });
+
+  btn.addEventListener("click", async () => {
+    const u = leerUrl();
+    if (!u) return;
+    btn.disabled = true;
+    msg.textContent = "Descargando…";
+    try {
+      const res = await fetch(u.href);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const blob = await res.blob();
+
+      // Si la URL no trae extensión, se toma del tipo de archivo
+      let nombre = nombreDe(u);
+      if (!/\.[a-z0-9]{2,5}$/i.test(nombre) && blob.type.startsWith("image/")) {
+        nombre += "." + blob.type.split("/")[1].split("+")[0].replace("jpeg", "jpg");
+      }
+
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = nombre;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      msg.textContent = "Descarga iniciada: " + nombre;
+    } catch {
+      // Un enlace visible evita que el bloqueador de ventanas lo impida
+      msg.textContent = "Este sitio no permite la descarga directa. ";
+      const enlace = document.createElement("a");
+      enlace.href = u.href;
+      enlace.target = "_blank";
+      enlace.rel = "noopener";
+      enlace.textContent = "Abre la imagen";
+      msg.append(enlace, " y usa “Guardar imagen como…”.");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
